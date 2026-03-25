@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lab Escape: The Stack</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'JetBrains+Mono', monospace;
+            background-color: #0a0a0c;
+            color: #00ff41;
+            overflow-x: hidden;
+        }
+
+        .stack-container {
+            min-height: 300px;
+            border-left: 4px solid #333;
+            border-right: 4px solid #333;
+            border-bottom: 4px solid #333;
+            border-radius: 0 0 10px 10px;
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column-reverse;
+            padding: 10px;
+            gap: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .stack-item {
+            background: #1a1a1a;
+            border: 2px solid #00ff41;
+            padding: 12px;
+            text-align: center;
+            border-radius: 4px;
+            animation: slideIn 0.3s ease-out;
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.2);
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(-50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .crt-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .glow-text {
+            text-shadow: 0 0 10px #00ff41;
+        }
+
+        .btn {
+            background: transparent;
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            padding: 8px 16px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover:not(:disabled) {
+            background: #00ff41;
+            color: #000;
+            box-shadow: 0 0 15px #00ff41;
+        }
+
+        .btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .terminal-box {
+            background: rgba(0, 20, 0, 0.8);
+            border: 1px solid #00ff41;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="crt-overlay"></div>
+
+    <div class="max-w-4xl mx-auto relative z-10">
+        <!-- Header -->
+        <header class="mb-8 border-b border-green-900 pb-4 flex justify-between items-center">
+            <div>
+                <h1 class="text-3xl font-bold glow-text">LAB ESCAPE: SYSTEM_STACK</h1>
+                <p class="text-sm opacity-70">Location: Bio-Hazard Lab Level 4</p>
+            </div>
+            <div id="chapter-indicator" class="text-xl font-bold border-2 border-green-500 px-4 py-1">
+                Chapter 1
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- Left: Game World & Narrative -->
+            <div class="flex flex-col gap-4">
+                <div id="game-display" class="terminal-box p-6 min-height-[300px] rounded shadow-lg">
+                    <div id="story-text" class="mb-4 text-lg leading-relaxed">
+                        정신을 차려보니 당신은 폐쇄된 연구실에 갇혔습니다. 시스템은 오직 "스택(Stack)" 구조로만 데이터를 처리합니다. 문을 열려면 각 챕터의 요구 사항에 맞춰 데이터를 쌓으십시오.
+                    </div>
+                    <div id="mission-goal" class="text-yellow-400 font-bold mb-4 italic">
+                        [미션] 전원 모듈 3개를 스택에 Push 하세요.
+                    </div>
+                    <div id="interaction-area" class="flex flex-wrap gap-2">
+                        <!-- Buttons dynamic -->
+                    </div>
+                </div>
+
+                <div class="terminal-box p-4 text-xs">
+                    <div class="mb-1 text-green-500 uppercase font-bold">System Log:</div>
+                    <div id="system-log" class="h-24 overflow-y-auto opacity-80">
+                        > System initialised...<br>
+                        > Protocol 404 active...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Stack Visualization -->
+            <div class="flex flex-col items-center">
+                <h2 class="text-xl mb-2 font-bold uppercase tracking-widest">Memory Stack</h2>
+                <div id="stack-view" class="stack-container w-full max-w-[300px]">
+                    <!-- Stack items will appear here -->
+                </div>
+                <div class="mt-4 flex gap-4">
+                    <button id="pop-btn" class="btn text-xl font-bold px-8">POP (제거)</button>
+                </div>
+                <p class="mt-2 text-sm text-gray-400 italic">LIFO: Last-In, First-Out</p>
+            </div>
+        </div>
+
+        <!-- Success Modal -->
+        <div id="modal" class="fixed inset-0 bg-black/90 hidden flex items-center justify-center z-[100] p-4 text-center">
+            <div class="terminal-box p-8 max-w-md">
+                <h2 id="modal-title" class="text-4xl font-bold mb-4 glow-text">CHAPTER CLEAR</h2>
+                <p id="modal-body" class="mb-8 text-xl">다음 단계로 진입합니다.</p>
+                <button id="next-chapter-btn" class="btn w-full text-2xl py-4">계속하기</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            currentChapter: 1,
+            stack: [],
+            chapters: [
+                {
+                    id: 1,
+                    title: "Ch 1. 기초 기동",
+                    story: "연구실 문을 열기 위한 전력 공급이 필요합니다. 전원 모듈을 순서대로 3개 쌓으십시오.",
+                    mission: "전원 모듈 3개를 스택에 Push 하세요.",
+                    requiredStack: ["전원A", "전원B", "전원C"],
+                    items: ["전원A", "전원B", "전원C", "쓰레기데이터"],
+                    successMsg: "전력이 복구되었습니다. 문이 열립니다."
+                },
+                {
+                    id: 2,
+                    title: "Ch 2. 화학 혼합",
+                    story: "독성 가스가 누출되고 있습니다! 중화제를 만들어야 합니다. 베이스 위에 촉매를 얹고 강화제를 마지막에 쌓아야 합니다.",
+                    mission: "스택 순서: [바닥] 베이스 -> 촉매 -> 강화제 [최상단]",
+                    requiredStack: ["베이스", "촉매", "강화제"],
+                    items: ["베이스", "촉매", "강화제", "오염물질"],
+                    successMsg: "중화제가 성공적으로 배포되어 가스가 사라졌습니다."
+                },
+                {
+                    id: 3,
+                    title: "Ch 3. 보안 레이저",
+                    story: "레이저 그리드가 앞을 가로막습니다. 굴절 렌즈들을 스택에 쌓아 경로를 바꾸십시오. 하지만 잘못된 렌즈가 섞이면 레이저가 폭발합니다.",
+                    mission: "순서: 블루렌즈 -> 레드렌즈 -> 블루렌즈",
+                    requiredStack: ["블루렌즈", "레드렌즈", "블루렌즈"],
+                    items: ["블루렌즈", "레드렌즈", "거울파편"],
+                    successMsg: "레이저 경로가 안전하게 우회되었습니다."
+                },
+                {
+                    id: 4,
+                    title: "Ch 4. 데이터 복구",
+                    story: "메인 컴퓨터에 접속했습니다. 손상된 데이터 칩들을 특정 순서(ID 순)로 쌓아야 해독이 가능합니다.",
+                    mission: "순서: 칩#01 -> 칩#02 -> 칩#03 -> 칩#04",
+                    requiredStack: ["칩#01", "칩#02", "칩#03", "칩#04"],
+                    items: ["칩#01", "칩#02", "칩#03", "칩#04", "바이러스"],
+                    successMsg: "기밀 데이터 해독 완료. 탈출 경로를 찾았습니다!"
+                },
+                {
+                    id: 5,
+                    title: "Ch 5. 최종 탈출",
+                    story: "자폭 시퀀스가 시작되었습니다! 탈출 코드를 완성하십시오. 'ESCAPE' 문자를 아래서부터 순서대로 쌓으세요.",
+                    mission: "순서: E -> S -> C -> A -> P -> E",
+                    requiredStack: ["E", "S", "C", "A", "P", "E"],
+                    items: ["E", "S", "C", "A", "P"], // 팁: E는 두 번 써야 함
+                    successMsg: "탈출 코드가 승인되었습니다. 연구실에서 무사히 탈출했습니다!"
+                }
+            ]
+        };
+
+        const storyText = document.getElementById('story-text');
+        const missionGoal = document.getElementById('mission-goal');
+        const interactionArea = document.getElementById('interaction-area');
+        const stackView = document.getElementById('stack-view');
+        const popBtn = document.getElementById('pop-btn');
+        const systemLog = document.getElementById('system-log');
+        const chapterIndicator = document.getElementById('chapter-indicator');
+        const modal = document.getElementById('modal');
+        const nextChapterBtn = document.getElementById('next-chapter-btn');
+
+        function log(msg) {
+            const time = new Date().toLocaleTimeString().split(' ')[0];
+            systemLog.innerHTML = `> [${time}] ${msg}<br>` + systemLog.innerHTML;
+        }
+
+        function updateStackUI() {
+            stackView.innerHTML = '';
+            state.stack.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'stack-item';
+                div.textContent = item;
+                if (index === state.stack.length - 1) {
+                    div.style.borderColor = '#fff';
+                    div.style.boxShadow = '0 0 15px #fff';
+                    div.innerHTML += ' <span class="text-xs text-white block">(TOP)</span>';
+                }
+                stackView.appendChild(div);
+            });
+            checkWinCondition();
+        }
+
+        function push(item) {
+            state.stack.push(item);
+            log(`PUSH: ${item} 데이터 주입됨.`);
+            updateStackUI();
+        }
+
+        function pop() {
+            if (state.stack.length > 0) {
+                const item = state.stack.pop();
+                log(`POP: ${item} 제거됨.`);
+                updateStackUI();
+            } else {
+                log(`ERROR: 스택이 비어있습니다.`);
+            }
+        }
+
+        function checkWinCondition() {
+            const chapter = state.chapters[state.currentChapter - 1];
+            if (state.stack.length === chapter.requiredStack.length) {
+                const isMatch = state.stack.every((val, index) => val === chapter.requiredStack[index]);
+                if (isMatch) {
+                    showSuccess();
+                }
+            }
+        }
+
+        function showSuccess() {
+            const chapter = state.chapters[state.currentChapter - 1];
+            document.getElementById('modal-title').textContent = chapter.id === 5 ? "CONGRATULATIONS" : "CHAPTER CLEAR";
+            document.getElementById('modal-body').textContent = chapter.successMsg;
+            modal.classList.remove('hidden');
+            if(chapter.id === 5) {
+                nextChapterBtn.textContent = "다시 시작하기";
+            }
+        }
+
+        function loadChapter(num) {
+            state.currentChapter = num;
+            state.stack = [];
+            const chapter = state.chapters[num - 1];
+            
+            chapterIndicator.textContent = `Chapter ${chapter.id}`;
+            storyText.textContent = chapter.story;
+            missionGoal.textContent = `[미션] ${chapter.mission}`;
+            
+            interactionArea.innerHTML = '';
+            chapter.items.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = 'btn';
+                btn.textContent = `PUSH(${item})`;
+                btn.onclick = () => push(item);
+                interactionArea.appendChild(btn);
+            });
+
+            updateStackUI();
+            log(`CHAPTER ${num} 시작.`);
+            modal.classList.add('hidden');
+        }
+
+        popBtn.onclick = pop;
+        nextChapterBtn.onclick = () => {
+            if (state.currentChapter < 5) {
+                loadChapter(state.currentChapter + 1);
+            } else {
+                loadChapter(1);
+            }
+        };
+
+        // 초기 시작
+        window.onload = () => loadChapter(1);
+
+    </script>
+</body>
+</html>
